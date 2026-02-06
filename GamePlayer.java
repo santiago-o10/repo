@@ -1,3 +1,4 @@
+
 // Clase que representa al jugador y sus stats
 public class GamePlayer {
     private final String name;      // Nombre del jugador
@@ -36,4 +37,3 @@ public class GamePlayer {
     // Comprobar si sigue vivo
     public boolean isAlive() { return hp > 0; }
 }
-

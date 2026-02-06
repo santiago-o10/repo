@@ -4,15 +4,16 @@ import java.util.*;
 
 // Maneja la comunicación con un cliente (versión funcional con mapa de comandos)
 public class ClientHandler extends Thread {
-    private final Socket socket;               // Socket del cliente
-    private final BufferedReader in;           // Lectura desde el cliente
-    private final PrintWriter out;             // Escritura al cliente
-    private ClientHandler opponent;            // Referencia al oponente cuando está emparejado
-    private String playerName;                 // Nombre del jugador
-    private GamePlayer player;                 // Estado del jugador (HP, daño, personaje)
-    private final long startTime;              // Marca de tiempo de inicio de la sesión
+    private Socket socket;
+    private BufferedReader in;
+    private PrintWriter out;
+    private ClientHandler opponent; // referencia al oponente cuando esté emparejado
+    private String playerName;
+    private int hp = 100; // estado simple del jugador en el servidor
 
-    // Constructor: inicializa I/O y tiempo de inicio
+    private GamePlayer player; // Agregado: referencia al jugador
+    private long startTime; // Agregado: tiempo de inicio de la partida
+
     public ClientHandler(Socket socket) throws IOException {
         this.socket = socket;
         this.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
@@ -41,7 +42,42 @@ public class ClientHandler extends Thread {
         try {
             String line;
             while ((line = in.readLine()) != null) {
-                processCommand(line);
+                System.out.println("Recibido: " + line);
+
+                if (line.startsWith("NAME:")) {
+                    playerName = line.substring(5);
+                    sendMessage("WELCOME " + playerName);
+                } else if (line.equals("ATTACK") && opponent != null) {
+                    // Atacar al oponente: sincronizamos para evitar condiciones de carrera
+                    synchronized (opponent) {
+                        opponent.hp -= 20; // daño fijo
+                        opponent.sendMessage("DAMAGE:20");
+                        // Si el oponente muere, notificar a ambos
+                        if (opponent.hp <= 0) {
+                            sendMessage("YOU_WIN");
+                            opponent.sendMessage("YOU_LOSE");
+                        }
+                    }
+
+                }else if (line.equals("HEAL")) {
+                    // Curarse a uno mismo
+                    int before = hp;
+                    hp = Math.min(100, hp + 10); // no pasar de 100
+                    int healed = hp - before;
+
+                    if (healed > 0) {
+                        sendMessage("YOU_HEALED " + healed + " (HP:" + hp + ")");
+                        if (opponent != null) {
+                            opponent.sendMessage(playerName + " HEALED " + healed + " (HP:" + hp + ")");
+                        }
+                    } else {
+                        sendMessage("HEAL_FAILED (HP al máximo)");
+                    }
+                } else if (line.equals("STATUS")) {
+                    sendMessage("HP:" + hp);
+                } else {
+                    sendMessage("UNKNOWN_CMD");
+                }
             }
         } catch (IOException e) {
             System.out.println("Error en handler: " + e.getMessage());
